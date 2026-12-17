@@ -62,19 +62,20 @@ async def get_me(user: User = Depends(get_current_user), db: Session = Depends(g
     if user.org_id:
         from sqlalchemy import select
         from app.models import Organisation
+
         org = db.scalar(select(Organisation.name).where(Organisation.id == user.org_id))
         org_name = org
 
     if user.team_id:
         from app.models import Team
+
         team = db.scalar(select(Team.name).where(Team.id == user.team_id))
         team_name = team
     elif user.role == "Admin" and user.org_id:
         # Admin without team: fall back to first team in org
         from app.models import Team
-        team = db.scalar(
-            select(Team.name).where(Team.org_id == user.org_id).order_by(Team.name)
-        )
+
+        team = db.scalar(select(Team.name).where(Team.org_id == user.org_id).order_by(Team.name))
         team_name = team
 
     return {
