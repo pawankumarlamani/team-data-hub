@@ -34,9 +34,7 @@ ignore = [
     "I001",  # import sorting (black handles)
     "RUF059", # unused unpacked variable (test fixtures)
 ]
-"per-file-ignores" = {
-    "tests/*" = ["S101", "DTZ003", "DTZ005", "RUF059", "F841", "E501", "DTZ001", "SIM117", "I001"]
-}
+per-file-ignores = { "tests/*" = ["S101", "DTZ003", "DTZ005", "RUF059", "F841", "E501", "DTZ001", "SIM117", "I001"] }
 
 [tool.ruff.format]
 quote-style = "double"
