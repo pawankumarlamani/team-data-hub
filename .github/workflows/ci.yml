@@ -17,6 +17,13 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/team_data_hub
+      SESSION_SECRET: test-secret-key-for-ci-testing-only-32chars
+      ENABLE_DEMO_AUTH: "true"
+      GITHUB_TOKEN: ""
+      LLM_API_KEY: ""
+      SYNC_CRON_SECRET: "test-sync-secret"
 
     steps:
       - name: Checkout repository
@@ -55,13 +62,6 @@ jobs:
       - name: Run pytest
         run: |
           pytest tests/ -v --tb=short
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/team_data_hub
-          SESSION_SECRET: test-secret-key-for-ci-testing-only-32chars
-          ENABLE_DEMO_AUTH: "true"
-          GITHUB_TOKEN: ""
-          LLM_API_KEY: ""
-          SYNC_CRON_SECRET: "test-sync-secret"
 
   secret-scan:
     name: Secret Scanning (Gitleaks)
