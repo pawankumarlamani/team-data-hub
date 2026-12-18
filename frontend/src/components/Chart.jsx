@@ -1,9 +1,22 @@
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Legend } from 'recharts'
 
 const PROVIDER_COLORS = {
   github: '#6e5494',
   pypi: '#3775a9',
   hackernews: '#ff6600',
+}
+
+const PROVIDER_LABELS = {
+  github: 'GitHub',
+  pypi: 'PyPI',
+  hackernews: 'Hacker News',
+}
+
+const METRIC_LABELS = {
+  stars: 'Stars',
+  open_issues: 'Open Issues',
+  downloads_last_week: 'Downloads (Week)',
+  hn_points: 'HN Points',
 }
 
 export function MetricsBarChart({ data }) {
@@ -15,42 +28,63 @@ export function MetricsBarChart({ data }) {
     )
   }
 
+  // Build one row per (team, provider, metric) for proper grouping
   const chartData = data.teams.flatMap(team =>
-    team.providers.map(provider => ({
-      team: team.team_name,
-      provider: provider.provider,
-      count: provider.item_count,
-      ...provider.latest_metrics,
-    }))
+    team.providers.flatMap(provider =>
+      Object.entries(provider.latest_metrics || {}).map(([metric, value]) => ({
+        team: team.team_name,
+        provider: provider.provider,
+        metric,
+        value: Number(value),
+        label: `${PROVIDER_LABELS[provider.provider] || provider.provider} — ${METRIC_LABELS[metric] || metric}`,
+      }))
+    )
   )
 
-  const metricKeys = [...new Set(chartData.flatMap(d => Object.keys(d).filter(k => typeof d[k] === 'number' && k !== 'count')))]
-  const primaryMetric = metricKeys[0] || 'count'
+  if (!chartData.length) {
+    return (
+      <div className="card h-64 flex items-center justify-center">
+        <p className="text-fg-muted">No metrics to display.</p>
+      </div>
+    )
+  }
+
+  // Use log scale for X-axis to handle 6 orders of magnitude
+  const maxValue = Math.max(...chartData.map(d => d.value))
+  const useLogScale = maxValue > 100000
 
   return (
     <div className="card">
       <h3 className="text-lg font-semibold mb-4">Metrics Comparison</h3>
-      <div className="h-64">
+      <div className="h-72">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
             layout="vertical"
-            margin={{ top: 10, right: 30, left: 10, bottom: 0 }}
+            margin={{ top: 10, right: 120, left: 10, bottom: 0 }}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
             <XAxis
-              type="number"
-              tick={{ fill: '#71717a', fontSize: 12 }}
+              type={useLogScale ? 'log' : 'number'}
+              tick={{ fill: '#71717a', fontSize: 11 }}
               axisLine={{ stroke: '#27272a' }}
               tickLine={false}
+              tickFormatter={useLogScale ? (v) => {
+                if (v >= 1e9) return `${(v / 1e9).toFixed(1)}B`
+                if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`
+                if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`
+                return String(v)
+              } : (v) => v.toLocaleString()}
+              interval={0}
+              ticks={useLogScale ? [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000] : undefined}
             />
             <YAxis
               type="category"
-              dataKey="team"
+              dataKey="label"
               tick={{ fill: '#d4d4d8', fontSize: 12, fontWeight: 500 }}
               axisLine={false}
               tickLine={false}
-              width={100}
+              width={220}
             />
             <Tooltip
               contentStyle={{
@@ -60,16 +94,22 @@ export function MetricsBarChart({ data }) {
                 boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.4)',
               }}
               labelStyle={{ color: '#fafafa' }}
-              formatter={(value, name) => {
-                if (name === primaryMetric) return [value, name.replace(/_/g, ' ')]
-                if (name === 'count') return [value, 'Items']
-                return [value, name.replace(/_/g, ' ')]
-              }}
+              formatter={(value, name) => [value.toLocaleString(), name]}
+              labelFormatter={(label) => label}
+            />
+            <Legend
+              layout="vertical"
+              align="right"
+              verticalAlign="middle"
+              iconType="circle"
+              iconSize={10}
+              formatter={(name) => PROVIDER_LABELS[name] || name}
             />
             <Bar
-              dataKey={primaryMetric}
-              name={primaryMetric.replace(/_/g, ' ')}
+              dataKey="value"
+              name="provider"
               radius={[0, 4, 4, 0]}
+              layout="vertical"
             >
               {chartData.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={PROVIDER_COLORS[entry.provider] || '#71717a'} />
@@ -77,14 +117,6 @@ export function MetricsBarChart({ data }) {
             </Bar>
           </BarChart>
         </ResponsiveContainer>
-      </div>
-      <div className="flex flex-wrap gap-4 mt-4">
-        {Object.entries(PROVIDER_COLORS).map(([provider, color]) => (
-          <span key={provider} className="flex items-center gap-2 text-sm text-fg-secondary">
-            <span className="w-3 h-3 rounded" style={{ backgroundColor: color }} />
-            {provider.charAt(0).toUpperCase() + provider.slice(1)}
-          </span>
-        ))}
       </div>
     </div>
   )

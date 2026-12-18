@@ -29,12 +29,12 @@ export function Dashboard() {
   const [page, setPage] = useState(0)
   const pageSize = 20
   const [total, setTotal] = useState(0)
+  const [syncing, setSyncing] = useState(false)
 
   // Determine the active team ID:
   // - Admin: uses selectedTeamId (or user.team_id if no team selected)
   // - Manager/Member: uses user.team_id
   const activeTeamId = isAdmin ? (selectedTeamId || user?.team_id) : user?.team_id
-  const showTeamSelector = isAdmin && teams.length > 0
 
   const fetchData = async () => {
     try {
@@ -64,14 +64,42 @@ export function Dashboard() {
   }, [activeTeamId, providerFilter, metricFilter, page])
 
   const handleSync = async () => {
-    if (!activeTeamId) return
+    if (!activeTeamId || syncing) return
+    setSyncing(true)
+    const syncToastId = toast.info('Syncing data...', 0)
     try {
-      toast.info('Syncing data...', 0)
-      await api.sync.syncTeam(activeTeamId)
-      toast.success('Sync completed')
+      const res = await api.sync.syncTeam(activeTeamId)
+      const results = res.results || {}
+      let hasErrors = false
+      let hasData = false
+      const providerLabels = { github: 'GitHub', pypi: 'PyPI', hackernews: 'Hacker News' }
+      Object.entries(results).forEach(([provider, result]) => {
+        if (!result) return
+        if (result.status === 'error') {
+          hasErrors = true
+          toast.error(`${providerLabels[provider] || provider}: ${result.error || 'Failed'}${result.detail ? ` - ${result.detail}` : ''}`)
+        } else if (result.status === 'success') {
+          if (result.processed_count > 0) {
+            hasData = true
+            toast.success(`${providerLabels[provider] || provider}: ${result.processed_count} item(s) synced`)
+          } else {
+            toast.warning(`${providerLabels[provider] || provider}: No new data`)
+          }
+        }
+      })
+      if (!hasErrors && !hasData) {
+        toast.warning('Sync completed but no data was retrieved')
+      } else if (!hasErrors) {
+        toast.success('Sync completed')
+      }
+      // Dismiss the "Syncing data..." toast
+      toast.dismiss(syncToastId)
       fetchData()
     } catch (err) {
+      toast.dismiss(syncToastId)
       toast.error(err.data?.detail || 'Sync failed')
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -107,30 +135,18 @@ export function Dashboard() {
             <p className="text-fg-muted mt-1">Real-time metrics from GitHub, PyPI, and Hacker News</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            {showTeamSelector && (
-              <select
-                value={selectedTeamId || ''}
-                onChange={(e) => setSelectedTeamId(e.target.value || null)}
-                className="input w-auto min-w-[200px] text-sm py-1.5"
-                aria-label="Select team"
-              >
-                <option value="">All Teams (Org View)</option>
-                {teams.map(team => (
-                  <option key={team.id} value={team.id}>
-                    {team.name}
-                    {team.tracked_repo && <span> (GitHub: {team.tracked_repo})</span>}
-                    {team.tracked_package && <span> (PyPI: {team.tracked_package})</span>}
-                    {team.tracked_keyword && <span> (HN: {team.tracked_keyword})</span>}
-                  </option>
-                ))}
-              </select>
-            )}
             {canManageTeam && activeTeamId && (
-              <button onClick={handleSync} className="btn-primary" disabled={loading}>
-                <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                Sync Now
+              <button onClick={handleSync} className="btn-primary" disabled={loading || syncing}>
+                {syncing ? (
+                  <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                )}
+                {syncing ? 'Syncing...' : 'Sync Now'}
               </button>
             )}
             {!isAdmin && user?.role === 'Member' && (
@@ -185,18 +201,18 @@ export function Dashboard() {
                 <table className="w-full">
                   <thead>
                     <tr className="text-left text-sm text-fg-muted border-b border-border-primary">
-                      <th className="pb-3 font-medium">Provider</th>
-                      <th className="pb-3 font-medium">Metric</th>
-                      <th className="pb-3 font-medium">Title</th>
-                      <th className="pb-3 font-medium text-right">Value</th>
-                      <th className="pb-3 font-medium">Recorded</th>
-                      <th className="pb-3 font-medium"></th>
+                      <th className="pb-3 pr-4 font-medium w-[110px]">Provider</th>
+                      <th className="pb-3 pr-4 font-medium w-[160px]">Metric</th>
+                      <th className="pb-3 pr-4 font-medium min-w-[200px] max-w-[320px]">Title</th>
+                      <th className="pb-3 pr-4 font-medium text-right w-[140px]">Value</th>
+                      <th className="pb-3 pr-4 font-medium whitespace-nowrap w-[200px]">Recorded</th>
+                      <th className="pb-3 pr-4 font-medium w-[110px]">Source</th>
                     </tr>
                   </thead>
                   <tbody>
                     {items.map(item => (
                       <tr key={item.id} className="border-b border-border-primary/50 hover:bg-bg-tertiary/50 transition-colors">
-                        <td className="py-3">
+                        <td className="py-3 pr-4">
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium"
                                 style={{ backgroundColor: `${{ github: '#6e5494', pypi: '#3775a9', hackernews: '#ff6600' }[item.provider]}20`,
                                        color: `${{ github: '#6e5494', pypi: '#3775a9', hackernews: '#ff6600' }[item.provider]}`,
@@ -204,15 +220,15 @@ export function Dashboard() {
                             {PROVIDER_LABELS[item.provider] || item.provider}
                           </span>
                         </td>
-                        <td className="py-3 text-sm text-fg-secondary">{METRIC_LABELS[item.metric_type] || item.metric_type}</td>
-                        <td className="py-3">
+                        <td className="py-3 pr-4 text-sm text-fg-secondary">{METRIC_LABELS[item.metric_type] || item.metric_type}</td>
+                        <td className="py-3 pr-4">
                           <p className="text-sm text-fg-primary truncate max-w-xs" title={item.title}>{item.title}</p>
                         </td>
-                        <td className="py-3 text-right font-mono text-lg text-fg-primary">{item.numeric_value?.toLocaleString() || '—'}</td>
-                        <td className="py-3 text-sm text-fg-muted whitespace-nowrap">
+                        <td className="py-3 pr-4 text-right font-mono text-base text-fg-primary whitespace-nowrap">{item.numeric_value?.toLocaleString() || '—'}</td>
+                        <td className="py-3 pr-4 text-sm text-fg-muted whitespace-nowrap">
                           {new Date(item.recorded_at).toLocaleString()}
                         </td>
-                        <td className="py-3">
+                        <td className="py-3 pr-4">
                           {item.source_url && (
                             <a href={item.source_url} target="_blank" rel="noopener noreferrer"
                                className="text-accent-primary hover:text-accent-primary-hover text-sm font-medium">

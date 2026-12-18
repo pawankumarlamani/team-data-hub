@@ -23,30 +23,57 @@ async def run_sync_for_team(db: Session, team: Team) -> dict:
 
     if team.tracked_repo:
         github_data = await fetch_github_repo(team.tracked_repo)
+        has_error = "error" in github_data
         ingestion = save_raw_ingestion(
-            db, "github", team.id, "success" if "error" not in github_data else "error", github_data
+            db, "github", team.id, "error" if has_error else "success", github_data
         )
-        if "error" not in github_data:
-            process_raw_ingestion(db, ingestion)
-        results["github"] = {"status": ingestion.status, "raw_id": str(ingestion.id)}
+        processed_count = 0
+        if not has_error:
+            processed = process_raw_ingestion(db, ingestion)
+            processed_count = len(processed)
+        results["github"] = {
+            "status": ingestion.status,
+            "raw_id": str(ingestion.id),
+            "processed_count": processed_count,
+            "error": github_data.get("error") if has_error else None,
+            "detail": github_data.get("detail") if has_error else None,
+        }
 
     if team.tracked_package:
         pypi_data = await fetch_pypi_downloads(team.tracked_package)
+        has_error = "error" in pypi_data
         ingestion = save_raw_ingestion(
-            db, "pypi", team.id, "success" if "error" not in pypi_data else "error", pypi_data
+            db, "pypi", team.id, "error" if has_error else "success", pypi_data
         )
-        if "error" not in pypi_data:
-            process_raw_ingestion(db, ingestion)
-        results["pypi"] = {"status": ingestion.status, "raw_id": str(ingestion.id)}
+        processed_count = 0
+        if not has_error:
+            processed = process_raw_ingestion(db, ingestion)
+            processed_count = len(processed)
+        results["pypi"] = {
+            "status": ingestion.status,
+            "raw_id": str(ingestion.id),
+            "processed_count": processed_count,
+            "error": pypi_data.get("error") if has_error else None,
+            "detail": pypi_data.get("detail") if has_error else None,
+        }
 
     if team.tracked_keyword:
         hn_data = await fetch_hn_mentions(team.tracked_keyword)
+        has_error = "error" in hn_data
         ingestion = save_raw_ingestion(
-            db, "hackernews", team.id, "success" if "error" not in hn_data else "error", hn_data
+            db, "hackernews", team.id, "error" if has_error else "success", hn_data
         )
-        if "error" not in hn_data:
-            process_raw_ingestion(db, ingestion)
-        results["hackernews"] = {"status": ingestion.status, "raw_id": str(ingestion.id)}
+        processed_count = 0
+        if not has_error:
+            processed = process_raw_ingestion(db, ingestion)
+            processed_count = len(processed)
+        results["hackernews"] = {
+            "status": ingestion.status,
+            "raw_id": str(ingestion.id),
+            "processed_count": processed_count,
+            "error": hn_data.get("error") if has_error else None,
+            "detail": hn_data.get("detail") if has_error else None,
+        }
 
     return results
 

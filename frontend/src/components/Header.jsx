@@ -51,7 +51,7 @@ export function Header() {
                 <select
                   value={selectedTeamId || ''}
                   onChange={(e) => handleTeamChange(e.target.value)}
-                  className="input w-auto min-w-[200px] text-sm py-1.5"
+                  className="input w-auto min-w-[180px] text-sm py-1.5"
                   disabled={teamsLoading}
                   aria-label="Select team"
                 >
@@ -59,9 +59,6 @@ export function Header() {
                   {teams.map(team => (
                     <option key={team.id} value={team.id}>
                       {team.name}
-                      {team.tracked_repo && <span className="text-xs text-fg-muted"> (GitHub: {team.tracked_repo})</span>}
-                      {team.tracked_package && <span className="text-xs text-fg-muted"> (PyPI: {team.tracked_package})</span>}
-                      {team.tracked_keyword && <span className="text-xs text-fg-muted"> (HN: {team.tracked_keyword})</span>}
                     </option>
                   ))}
                 </select>

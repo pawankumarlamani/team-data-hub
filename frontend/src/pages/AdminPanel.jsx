@@ -17,6 +17,7 @@ export function AdminPanel() {
   const [logsPage, setLogsPage] = useState(0)
   const [newTeamName, setNewTeamName] = useState('')
   const [creatingTeam, setCreatingTeam] = useState(false)
+  const [syncing, setSyncing] = useState(false)
 
   // Determine the active team ID for Admin
   const activeTeamId = isAdmin ? (selectedTeamId || user?.team_id) : user?.team_id
@@ -76,17 +77,55 @@ export function AdminPanel() {
   }
 
   const handleSync = async () => {
-    if (!activeTeamId) return
+    if (!activeTeamId || syncing) return
+    setSyncing(true)
+    const syncToastId = toast.info('Syncing...', 0)
     try {
-      toast.info('Syncing...', 0)
-      await api.sync.syncTeam(activeTeamId)
-      toast.success('Sync completed')
+      const res = await api.sync.syncTeam(activeTeamId)
+      const results = res.results || {}
+      let hasErrors = false
+      let hasData = false
+      const providerLabels = { github: 'GitHub', pypi: 'PyPI', hackernews: 'Hacker News' }
+      Object.entries(results).forEach(([provider, result]) => {
+        if (!result) return
+        if (result.status === 'error') {
+          hasErrors = true
+          toast.error(`${providerLabels[provider] || provider}: ${result.error || 'Failed'}${result.detail ? ` - ${result.detail}` : ''}`)
+        } else if (result.status === 'success') {
+          if (result.processed_count > 0) {
+            hasData = true
+            toast.success(`${providerLabels[provider] || provider}: ${result.processed_count} item(s) synced`)
+          } else {
+            toast.warning(`${providerLabels[provider] || provider}: No new data`)
+          }
+        }
+      })
+      if (!hasErrors && !hasData) {
+        toast.warning('Sync completed but no data was retrieved')
+      } else if (!hasErrors) {
+        toast.success('Sync completed')
+      }
+      // Dismiss the "Syncing..." toast
+      toast.dismiss(syncToastId)
+      // Refresh data if on sources tab
+      if (activeTab === 'sources') {
+        fetchTeamSources()
+      }
     } catch (err) {
+      toast.dismiss(syncToastId)
       toast.error(err.data?.detail || 'Sync failed')
+    } finally {
+      setSyncing(false)
     }
   }
 
-  const handleCreateTeam = async () => {
+  // Build team name lookup from teams list
+const getTeamName = (teamId) => {
+  const team = teams.find(t => t.id === teamId)
+  return team?.name || `${teamId?.slice(0, 8)}…`
+}
+
+const handleCreateTeam = async () => {
     if (!newTeamName.trim()) return
     setCreatingTeam(true)
     try {
@@ -233,7 +272,9 @@ export function AdminPanel() {
               <button onClick={handleUpdateSources} disabled={sourcesLoading || !activeTeamId} className="btn-primary">
                 {sourcesLoading ? 'Saving...' : 'Save Sources'}
               </button>
-              <button onClick={handleSync} disabled={!activeTeamId} className="btn-secondary">Sync Now</button>
+              <button onClick={handleSync} disabled={!activeTeamId || syncing} className="btn-secondary">
+                {syncing ? 'Syncing...' : 'Sync Now'}
+              </button>
             </div>
           </div>
         )}
@@ -279,13 +320,13 @@ export function AdminPanel() {
                                   style={{ backgroundColor: `${{ github: '#6e5494', pypi: '#3775a9', hackernews: '#ff6600' }[log.provider]}20`,
                                          color: `${{ github: '#6e5494', pypi: '#3775a9', hackernews: '#ff6600' }[log.provider]}`,
                                          border: `1px solid ${{ github: '#6e5494', pypi: '#3775a9', hackernews: '#ff6600' }[log.provider]}40` }}>
-                              {log.provider}
+                              {PROVIDER_LABELS[log.provider] || log.provider}
                             </span>
                           </td>
                           <td className="py-3">
                             <StatusBadge status={log.status} size="sm" />
                           </td>
-                          <td className="py-3 text-sm text-fg-secondary font-mono">{log.team_id.slice(0, 8)}…</td>
+                          <td className="py-3 text-sm text-fg-secondary font-mono">{getTeamName(log.team_id)}</td>
                           <td className="py-3 text-sm text-fg-muted whitespace-nowrap">
                             {new Date(log.fetched_at).toLocaleString()}
                           </td>
